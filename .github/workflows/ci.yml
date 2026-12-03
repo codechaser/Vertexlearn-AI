@@ -1,0 +1,56 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports: [27017:27017]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm audit --audit-level=moderate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run seed
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/vertexlearn
+          JWT_ACCESS_SECRET: ci-access-secret-ci-access-secret-123
+          JWT_REFRESH_SECRET: ci-refresh-secret-ci-refresh-secret-123
+          SEED_ADMIN_EMAIL: admin@vertexlearn.local
+          SEED_ADMIN_PASSWORD: ChangeMe123!
+      - run: npm run test:integration
+        env:
+          MONGODB_URI: mongodb://127.0.0.1:27017/vertexlearn
+          JWT_ACCESS_SECRET: ci-access-secret-ci-access-secret-123
+          JWT_REFRESH_SECRET: ci-refresh-secret-ci-refresh-secret-123
+          CLIENT_URL: http://localhost:5173
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          E2E_MONGODB_URI: mongodb://127.0.0.1:27017/vertexlearn_e2e
+          MONGODB_URI: mongodb://127.0.0.1:27017/vertexlearn_e2e
+          JWT_ACCESS_SECRET: vertexlearn-e2e-access-secret-32-characters
+          JWT_REFRESH_SECRET: vertexlearn-e2e-refresh-secret-32-characters
+          CLIENT_URL: http://127.0.0.1:5173
+          SEED_ADMIN_EMAIL: admin@vertexlearn.local
+          SEED_ADMIN_PASSWORD: ChangeMe123!
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vertexlearn-e2e-results
+          path: artifacts/e2e/
+          if-no-files-found: warn
+      - run: docker build -f backend/Dockerfile -t vertexlearn-api .
+      - run: docker build -f frontend/Dockerfile -t vertexlearn-web .

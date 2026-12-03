@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build output and generated TypeScript metadata
+dist/
+**/dist/
+*.tsbuildinfo
+coverage/
+
+# Local secrets and environment configuration
+.env
+.env.*
+!/.env.example
+!/.env.production.example
+local-runner/.env.runner
+
+# User uploads, local data, and test artifacts
+/uploads/
+**/uploads/
+/artifacts/
+/playwright-report/
+/test-results/
+*.log
+*.sqlite
+*.sqlite3
+*.db
+*.bson
+*.dump
+
+# Local code runner payloads and its unused bundled CLI
+local-runner/piston/data/
+local-runner/piston-cli/
+
+# Unused Vite starter scaffold
+/vite-project/

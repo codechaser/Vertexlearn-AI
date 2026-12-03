@@ -1,0 +1,33 @@
+{
+  "name": "vertexlearn-ai",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm --workspace backend run dev",
+    "dev:web": "npm --workspace frontend run dev",
+    "build": "npm --workspace backend run build && npm --workspace frontend run build",
+    "typecheck": "npm --workspace backend run typecheck && npm --workspace frontend run typecheck && npm run typecheck:e2e",
+    "seed": "npm --workspace backend run seed",
+    "test:integration": "npm --workspace backend run test:integration && npm --workspace backend run test:uploads && npm --workspace backend run test:ai && npm --workspace backend run test:ai-rag && npm --workspace backend run test:ai-features && npm --workspace backend run test:milestone4 && npm --workspace backend run test:acceptance && npm --workspace backend run test:milestone5 && npm --workspace backend run test:milestone6",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "lint": "eslint frontend/src backend/src e2e playwright.config.ts",
+    "typecheck:e2e": "tsc --noEmit -p e2e/tsconfig.json"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^9.1.2",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "typescript-eslint": "^8.72.2"
+  },
+  "overrides": {
+    "minimatch": "^11.0.1"
+  }
+}

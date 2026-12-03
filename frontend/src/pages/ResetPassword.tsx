@@ -1,0 +1,11 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { api } from '../services/api';
+import { ArrowRight, BookOpen, LoaderCircle } from 'lucide-react';
+
+export default function ResetPassword() {
+  const [params] = useSearchParams(), navigate = useNavigate();
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) { e.preventDefault(); setBusy(true); setError(''); const password = new FormData(e.currentTarget).get('password'); try { await api.post('/auth/reset-password', { token: params.get('token'), password }); setDone(true); setTimeout(() => navigate('/login', { replace: true }), 1800); } catch (e) { setError((e as { response?: { data?: { error?: string } } }).response?.data?.error || 'That reset link is invalid or expired. Request a new one.'); } finally { setBusy(false); } }
+  return <div className="login-page"><div className="login-art"><Link to="/login" className="brand light-brand"><span className="brand-logo">V</span><span>VertexLearn <b>AI</b></span></Link><div className="login-art-content"><h1>One small step<br/>to <em>continue.</em></h1><p>Choose a new password to get back to your courses.</p></div></div><div className="login-side"><div className="login-box"><span className="login-icon"><BookOpen size={21}/></span><span className="overline">SECURE PASSWORD RESET</span><h2>Choose a new password</h2>{done ? <div className="notice" role="status">Password changed. Redirecting you to sign in…</div> : <form className="login-form" onSubmit={submit}><label>New password<input type="password" name="password" autoComplete="new-password" minLength={8} maxLength={100} required/></label>{error&&<div className="form-error" role="alert">{error}</div>}<button className="button button-gradient submit-button" disabled={busy||!params.get('token')}>{busy?<LoaderCircle className="spin" size={17}/>:<>Reset password <ArrowRight size={16}/></>}</button>{!params.get('token')&&<div className="form-error" role="alert">Reset token is missing. Request a new link.</div>}</form>}<div className="register-toggle"><Link to="/forgot-password">Request another reset link</Link></div></div></div></div>;
+}

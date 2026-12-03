@@ -1,0 +1,43 @@
+name: vertexlearn-local-runner
+
+services:
+  piston:
+    image: ghcr.io/engineer-man/piston@sha256:2f66b7456189c4d713aa986d98eccd0b6ee16d26c7ec5f21b30e942756fd127a
+    restart: unless-stopped
+    privileged: true
+    ports:
+      - "127.0.0.1:2000:2000"
+    volumes:
+      - piston_packages:/piston/packages
+    tmpfs:
+      - /tmp:exec
+    cpus: 2.0
+    mem_limit: 3g
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  judge0-bridge:
+    build: ./bridge
+    restart: unless-stopped
+    env_file:
+      - .env.runner
+    environment:
+      PORT: "2359"
+      PISTON_URL: http://piston:2000
+    depends_on:
+      - piston
+    ports:
+      - "127.0.0.1:2359:2359"
+    cpus: 0.5
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  piston_packages:

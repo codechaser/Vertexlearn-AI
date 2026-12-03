@@ -1,0 +1,1 @@
+import{api}from'./api';export async function downloadFile(url:string,name:string){const response=await api.get(url,{responseType:'blob'});const href=URL.createObjectURL(response.data),anchor=document.createElement('a');anchor.href=href;anchor.download=name;anchor.click();URL.revokeObjectURL(href)}

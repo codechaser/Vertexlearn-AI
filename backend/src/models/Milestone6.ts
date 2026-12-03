@@ -1,0 +1,14 @@
+import mongoose, { Schema } from 'mongoose';
+
+const resetSchema = new Schema({ user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true }, tokenHash: { type: String, required: true, unique: true }, expiresAt: { type: Date, required: true, index: { expires: 0 } }, usedAt: Date }, { timestamps: true });
+const testcaseSchema = new Schema({ input: { type: String, required: true }, expectedOutput: { type: String, required: true } }, { _id: false });
+const problemSchema = new Schema({ slug: { type: String, unique: true, required: true }, title: { type: String, required: true }, statement: { type: String, required: true }, topic: { type: String, required: true, index: true }, difficulty: { type: String, enum: ['Beginner', 'Intermediate', 'Advanced'], required: true }, languages: { type: [String], default: ['python', 'javascript'] }, starterCode: { type: Map, of: String, default: {} }, visibleTestcases: { type: [testcaseSchema], default: [], validate: { validator: (v: unknown[]) => v.length <= 10, message: 'A problem can have at most 10 visible testcases' } }, hiddenTestcases: { type: [testcaseSchema], default: [], validate: { validator: (v: unknown[]) => v.length <= 10, message: 'A problem can have at most 10 hidden testcases' } }, published: { type: Boolean, default: false, index: true } }, { timestamps: true });
+problemSchema.index({ title: 'text', statement: 'text', topic: 'text' });
+const codeSubmissionSchema = new Schema({ user: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true }, problem: { type: Schema.Types.ObjectId, ref: 'CodingProblem', required: true, index: true }, language: { type: String, required: true }, sourceCode: { type: String, required: true, maxlength: 30000 }, verdict: { type: String, enum: ['ACCEPTED', 'WRONG_ANSWER', 'RUNTIME_ERROR', 'COMPILE_ERROR', 'TIME_LIMIT', 'RUNNER_ERROR'], required: true }, passed: { type: Number, required: true }, total: { type: Number, required: true }, runtimeMs: Number, submittedAt: { type: Date, default: Date.now } }, { timestamps: true });
+codeSubmissionSchema.index({ user: 1, problem: 1, verdict: 1 });
+const topicStatSchema = new Schema({ user: { type: Schema.Types.ObjectId, ref: 'User', required: true }, topic: { type: String, required: true }, attempts: { type: Number, default: 0 }, correct: { type: Number, default: 0 }, accuracy: { type: Number, default: 0 }, lastAttemptAt: Date }, { timestamps: true });
+topicStatSchema.index({ user: 1, topic: 1 }, { unique: true });
+export const PasswordResetToken = mongoose.model('PasswordResetToken', resetSchema);
+export const CodingProblem = mongoose.model('CodingProblem', problemSchema);
+export const CodeSubmission = mongoose.model('CodeSubmission', codeSubmissionSchema);
+export const TopicMastery = mongoose.model('TopicMastery', topicStatSchema);

@@ -1,0 +1,15 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../services/api';
+import { ArrowRight, BookOpen, Clock3, LoaderCircle } from 'lucide-react';
+
+type CourseRef={_id:string;title:string};type QuizRow={id:string;title:string;description:string;course:CourseRef;timeLimitMinutes:number;questionCount:number;topics:string[];difficulties:string[]};
+export default function PracticeQuizzes(){
+  const [topic,setTopic]=useState('All topics'),[difficulty,setDifficulty]=useState('All levels');
+  const query=useQuery({queryKey:['practice-quizzes-history'],queryFn:async()=>{const [q,h]=await Promise.all([api.get('/practice/quizzes'),api.get('/practice/history')]);return{quizzes:q.data.data.quizzes as QuizRow[],attempts:h.data.data.attempts as any[]}}});
+  const rows:QuizRow[]=query.data?.quizzes||[];const topics=useMemo(()=>['All topics',...new Set(rows.flatMap(q=>q.topics))],[rows]);const filtered=rows.filter(q=>(topic==='All topics'||q.topics.includes(topic))&&(difficulty==='All levels'||q.difficulties.includes(difficulty)));
+  if(query.isLoading)return <div className="loading"><LoaderCircle className="spin"/> Loading course quizzes…</div>;
+  if(query.isError)return <div className="error-state">Course quiz practice is unavailable. Please refresh.</div>;
+  return <div className="mcq-practice"><div className="section-heading"><div><h2>Course quizzes</h2><p>Timed quizzes from courses you’re enrolled in</p></div><div className="practice-filters compact-filters"><label>Topic<select value={topic} onChange={e=>setTopic(e.target.value)}>{topics.map(t=><option key={t}>{t}</option>)}</select></label><label>Difficulty<select value={difficulty} onChange={e=>setDifficulty(e.target.value)}>{['All levels','Beginner','Intermediate','Advanced'].map(d=><option key={d}>{d}</option>)}</select></label></div></div>{filtered.length?<div className="mcq-practice-grid">{filtered.map(q=><article className="mcq-practice-card" key={q.id}><span className="overline"><BookOpen size={12}/> {q.course?.title||'Course'}</span><h3>{q.title}</h3><p>{q.description||`${q.questionCount} questions across ${q.topics.join(', ')}`}</p><div className="mcq-meta"><span>{q.questionCount} questions</span><span><Clock3 size={12}/>{q.timeLimitMinutes?q.timeLimitMinutes+' min':'Untimed'}</span></div><Link to={`/courses/${q.course?._id}/work`} className="button button-gradient small">Open quiz <ArrowRight size={14}/></Link></article>)}</div>:<div className="dashboard-empty">No published quizzes are available in your enrolled courses yet.</div>}<details className="quiz-history"><summary>Recent quiz history ({query.data?.attempts.length||0})</summary>{query.data?.attempts.length?<div className="dashboard-detail-list">{query.data.attempts.slice(0,10).map((a:any)=><div className="dashboard-detail-row" key={a._id}><span><b>{a.quiz?.title||'Quiz'}</b><small>{a.course?.title||'Course'} · {new Date(a.submittedAt).toLocaleDateString()}</small></span><b>{a.score}%</b></div>)}</div>:<p>No quiz attempts yet.</p>}</details></div>;
+}
