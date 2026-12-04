@@ -24,14 +24,16 @@ jobs:
       - run: npm run typecheck
       - run: npm run seed
         env:
-          MONGODB_URI: mongodb://127.0.0.1:27017/vertexlearn
+          NODE_ENV: test
+          MONGODB_URI: mongodb://127.0.0.1:27017/vertexlearn_ai_acceptance_test
           JWT_ACCESS_SECRET: ci-access-secret-ci-access-secret-123
           JWT_REFRESH_SECRET: ci-refresh-secret-ci-refresh-secret-123
           SEED_ADMIN_EMAIL: admin@vertexlearn.local
           SEED_ADMIN_PASSWORD: ChangeMe123!
       - run: npm run test:integration
         env:
-          MONGODB_URI: mongodb://127.0.0.1:27017/vertexlearn
+          NODE_ENV: test
+          MONGODB_URI: mongodb://127.0.0.1:27017/vertexlearn_ai_acceptance_test
           JWT_ACCESS_SECRET: ci-access-secret-ci-access-secret-123
           JWT_REFRESH_SECRET: ci-refresh-secret-ci-refresh-secret-123
           CLIENT_URL: http://localhost:5173
