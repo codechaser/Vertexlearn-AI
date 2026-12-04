@@ -71,8 +71,9 @@ test.describe.serial('VertexLearn role journeys', () => {
     await page.getByRole('link', { name: 'Forgot password?' }).click();
     await expect(page.getByRole('heading', { name: 'Forgot your password?' })).toBeVisible();
     await page.getByLabel('Email address').fill(`unknown.${Date.now()}@example.test`);
+    browserChecks.allowExpectedApiFailure('/auth/forgot-password', 503);
     await page.getByRole('button', { name: 'Send reset link' }).click();
-    await expect(page.getByRole('status')).toContainText('If an account matches that email');
+    await expect(page.getByRole('alert')).toContainText('Password reset email is unavailable');
     await page.goto('/login');
     await page.getByRole('button', { name: 'Create an account', exact: true }).click();
     const registration = page.locator('.login-form');
@@ -147,7 +148,7 @@ test.describe.serial('VertexLearn role journeys', () => {
     const practiceId = (await practiceDataResponse.json()).data.problems[0]._id as string;
     browserChecks.allowExpectedApiFailure(`/practice/${practiceId}/submit`, 503);
     await page.getByRole('button', { name: 'Run and submit' }).click();
-    await expect(page.getByRole('status')).toContainText('Code execution is not configured');
+    await expect(page.getByRole('status')).toContainText('Code execution is currently disabled');
     await screenshot(page, 'student-coding-practice');
     await page.goto('/progress');
     await expect(page.getByRole('heading', { name: 'Topic mastery' })).toBeVisible();

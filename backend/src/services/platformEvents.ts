@@ -13,7 +13,7 @@ export async function notifyUsers(userIds: string[], notice: Notice) {
     const preference = byUser.get(id);
     const accepts = !preference?.types?.length || preference.types.includes(notice.type);
     const inApp = preference?.inApp !== false && accepts;
-    const email = preference?.email === true && accepts;
+    const email = emailAvailable() && preference?.email === true && accepts;
     if (!inApp && !email) continue;
     const notification = {
       ...notice,

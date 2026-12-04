@@ -10,7 +10,7 @@ import { CodeSubmission, CodingProblem, PasswordResetToken, TopicMastery } from 
 import { recalculateTopicMastery } from './services/topicMastery';
 
 async function main() {
-  process.env.NODE_ENV='test';process.env.CODE_RUNNER_URL='';process.env.CODE_RUNNER_AUTH_TOKEN='';process.env.CODE_RUNNER_AUTH_USER='';
+  process.env.NODE_ENV='test';process.env.CODE_EXECUTION_ENABLED='false';process.env.CODE_RUNNER_URL='';process.env.CODE_RUNNER_AUTH_TOKEN='';process.env.CODE_RUNNER_AUTH_USER='';process.env.EMAIL_DELIVERY_ENABLED='false';
   const [{app},{env},{storage}]=await Promise.all([import('./app'),import('./config/env'),import('./services/storage')]);
   await mongoose.connect(env.MONGODB_URI);
   await Promise.all([User.init(), Course.init(), Enrollment.init(), Quiz.init(), QuizAttempt.init(), CodeSubmission.init(), CodingProblem.init(), PasswordResetToken.init(), TopicMastery.init()]);
@@ -23,7 +23,7 @@ async function main() {
     const registered=await request('/auth/register','POST','',{name:`M6 Learner ${stamp}`,email:`m6-${stamp}@example.test`,password:'Milestone6Old123!'}); assert.equal(registered.status,201);const account=(await data(registered)).data;users.push(account.user.id);
     const [unknownReset,knownReset]=await Promise.all([
       request('/auth/forgot-password','POST','',{email:`missing-${stamp}@example.test`}),request('/auth/forgot-password','POST','',{email:`m6-${stamp}@example.test`})
-    ]); assert.equal(unknownReset.status,200); assert.equal(knownReset.status,200); assert.equal((await data(unknownReset)).data.message,(await data(knownReset)).data.message,'reset response does not reveal whether an email exists');
+    ]); const unknownResetBody=await data(unknownReset),knownResetBody=await data(knownReset);assert.equal(unknownReset.status,503);assert.equal(knownReset.status,503);assert.equal(unknownResetBody.error,knownResetBody.error,'disabled reset delivery is non-enumerating');assert.match(knownResetBody.error,/unavailable.*contact support/i,'disabled reset email shows a clear unavailable message');assert.equal(await PasswordResetToken.countDocuments({user:account.user.id}),0,'disabled email delivery creates no unusable reset token');
 
     const resetValue=`0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`;
     const reset=await PasswordResetToken.create({user:account.user.id,tokenHash:createHash('sha256').update(resetValue).digest('hex'),expiresAt:new Date(Date.now()+60_000)});
@@ -57,11 +57,12 @@ async function main() {
     assert.equal((await request(`/instructor/courses/${course._id}/analytics`,'GET',studentToken)).status,403);
 
     const problem=await CodingProblem.create({slug:`m6-${stamp}`,title:'M6 Sum Test',statement:'Read two numbers and print their sum.',topic:'Input and Output',difficulty:'Beginner',languages:['python'],starterCode:{python:'a, b = map(int, input().split())\nprint(a+b)'},visibleTestcases:[{input:'1 2\n',expectedOutput:'3'}],hiddenTestcases:[{input:'0 0\n',expectedOutput:'0'}],published:true});problemIds.push(String(problem._id));
+    assert.equal((await request('/practice','GET',studentToken)).status,200,'practice workspace remains available with execution disabled');
     await CodeSubmission.create([{user:account.user.id,problem:problem._id,language:'python',sourceCode:'print(3)',verdict:'ACCEPTED',passed:2,total:2},{user:account.user.id,problem:problem._id,language:'python',sourceCode:'print(0)',verdict:'WRONG_ANSWER',passed:0,total:2}]);
     await recalculateTopicMastery(account.user.id);
     const dashboard=(await data(await request('/courses/dashboard','GET',studentToken))).data;assert.equal(dashboard.stats.problemsSolved,1);assert.equal(dashboard.stats.problemSubmissions,2);assert(Array.isArray(dashboard.upcomingAssignments));assert(Array.isArray(dashboard.recentQuizResults));
     topics=(await data(await request('/practice/topics','GET',studentToken))).data.topics;assert.equal(topics.find((t:any)=>t.topic==='Input and Output')?.attempts,2,'coding verdicts contribute to topic tracking');
-    response=await request(`/practice/${problem._id}/submit`,'POST',studentToken,{language:'python',sourceCode:'print(1+2)'});assert.equal(response.status,503,'the API fails closed if an isolated runner is not configured');
+    response=await request(`/practice/${problem._id}/submit`,'POST',studentToken,{language:'python',sourceCode:'print(1+2)'});assert.equal(response.status,503,'disabled execution fails closed before looking up or executing the problem');assert.match((await data(response)).error,/disabled/i);
     assert.equal((await request('/practice','GET',instructorToken)).status,403,'coding practice is student-only');
     const assignment=await Assignment.create({course:course._id,instructor:instructor._id,title:`M6 assignment ${stamp}`,instructions:'Submit a short response to this acceptance task.',deadline:new Date(Date.now()+86400000)});assignmentIds.push(String(assignment._id));
     await AssignmentSubmission.create({assignment:assignment._id,course:course._id,student:account.user.id,text:'Completed',status:'GRADED',grade:90});

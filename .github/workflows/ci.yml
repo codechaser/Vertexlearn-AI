@@ -35,6 +35,8 @@ jobs:
           JWT_ACCESS_SECRET: ci-access-secret-ci-access-secret-123
           JWT_REFRESH_SECRET: ci-refresh-secret-ci-refresh-secret-123
           CLIENT_URL: http://localhost:5173
+          EMAIL_DELIVERY_ENABLED: 'false'
+          CODE_EXECUTION_ENABLED: 'false'
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
@@ -46,6 +48,8 @@ jobs:
           CLIENT_URL: http://127.0.0.1:5173
           SEED_ADMIN_EMAIL: admin@vertexlearn.local
           SEED_ADMIN_PASSWORD: ChangeMe123!
+          EMAIL_DELIVERY_ENABLED: 'false'
+          CODE_EXECUTION_ENABLED: 'false'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

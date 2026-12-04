@@ -29,6 +29,8 @@ export const envSchema = z.object({
   GEMINI_EMBEDDING_MODEL: z.string().trim().min(1).default('gemini-embedding-001'),
   AI_CHAT_PROVIDER: z.enum(['gemini']).default('gemini'),
   AI_CHAT_ENABLED: z.enum(['true', 'false']).default('true').transform(v => v === 'true'),
+  EMAIL_DELIVERY_ENABLED: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
+  CODE_EXECUTION_ENABLED: z.enum(['true', 'false']).default('false').transform(v => v === 'true'),
   AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().min(128).max(3072).default(1536),
   AI_CHUNK_SIZE: z.coerce.number().int().min(200).max(5000).default(1000),
   AI_CHUNK_OVERLAP: z.coerce.number().int().min(0).max(1000).default(150),
@@ -53,14 +55,15 @@ export const envSchema = z.object({
   CODE_RUNNER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(15000),
 }).refine(v => v.AI_CHUNK_OVERLAP < v.AI_CHUNK_SIZE, { path: ['AI_CHUNK_OVERLAP'], message: 'AI_CHUNK_OVERLAP must be smaller than AI_CHUNK_SIZE' })
   .refine(v => v.STORAGE_DRIVER !== 's3' || !!v.S3_BUCKET, { path: ['S3_BUCKET'], message: 'S3_BUCKET is required when STORAGE_DRIVER=s3' })
+  .refine(v => v.NODE_ENV !== 'production' || !v.S3_ENDPOINT || v.S3_ENDPOINT.startsWith('https://'), { path: ['S3_ENDPOINT'], message: 'Production S3-compatible endpoints must use HTTPS' })
   .refine(v => v.NODE_ENV !== 'production' || (v.JWT_ACCESS_SECRET.length >= 32 && v.JWT_REFRESH_SECRET.length >= 32), { path: ['JWT_ACCESS_SECRET'], message: 'Production JWT secrets must each be at least 32 characters' })
   .refine(v => v.NODE_ENV !== 'production' || v.JWT_ACCESS_SECRET !== v.JWT_REFRESH_SECRET, { path: ['JWT_REFRESH_SECRET'], message: 'Production JWT access and refresh secrets must be different' })
   .refine(v => v.NODE_ENV !== 'production' || v.MONGODB_URI.startsWith('mongodb+srv://'), { path: ['MONGODB_URI'], message: 'Production MONGODB_URI must use a MongoDB Atlas SRV connection string' })
   .refine(v => v.NODE_ENV !== 'production' || v.CLIENT_URL.split(',').every(origin => { try { const url = new URL(origin.trim()); return url.protocol === 'https:' && url.origin === origin.trim(); } catch { return false; } }), { path: ['CLIENT_URL'], message: 'Production CLIENT_URL must contain exact HTTPS origins, comma-separated without paths or trailing slashes' })
   .refine(v => v.NODE_ENV !== 'production' || v.STORAGE_DRIVER === 's3', { path: ['STORAGE_DRIVER'], message: 'Production deployments require private S3-compatible storage' })
-  .refine(v => v.NODE_ENV !== 'production' || (!!v.SMTP_HOST && !!v.SMTP_FROM), { path: ['SMTP_HOST'], message: 'Production password recovery requires SMTP_HOST and SMTP_FROM' })
+  .refine(v => v.NODE_ENV !== 'production' || !v.EMAIL_DELIVERY_ENABLED || (!!v.SMTP_HOST && !!v.SMTP_FROM), { path: ['SMTP_HOST'], message: 'Production email delivery requires SMTP_HOST and SMTP_FROM when EMAIL_DELIVERY_ENABLED=true' })
   .refine(v => v.NODE_ENV !== 'production' || !v.AI_CHAT_ENABLED || !!v.GEMINI_API_KEY, { path: ['GEMINI_API_KEY'], message: 'Production AI chat and course embeddings require GEMINI_API_KEY' })
-  .refine(v => v.NODE_ENV !== 'production' || (v.CODE_RUNNER_URL.startsWith('https://') && !!v.CODE_RUNNER_AUTH_TOKEN && !!v.CODE_RUNNER_AUTH_USER), { path: ['CODE_RUNNER_URL'], message: 'Production code execution requires an authenticated HTTPS runner URL, token, and user' })
-  .refine(v => v.NODE_ENV !== 'production' || (!!v.SMTP_USER === !!v.SMTP_PASSWORD), { path: ['SMTP_USER'], message: 'Configure both SMTP_USER and SMTP_PASSWORD, or neither for relay/IAM authentication' })
+  .refine(v => !v.CODE_EXECUTION_ENABLED || (v.CODE_RUNNER_URL.startsWith('https://') && !!v.CODE_RUNNER_AUTH_TOKEN && !!v.CODE_RUNNER_AUTH_USER), { path: ['CODE_RUNNER_URL'], message: 'Enabled code execution requires an authenticated HTTPS runner URL, token, and user' })
+  .refine(v => !v.EMAIL_DELIVERY_ENABLED || (!!v.SMTP_USER === !!v.SMTP_PASSWORD), { path: ['SMTP_USER'], message: 'Configure both SMTP_USER and SMTP_PASSWORD, or neither for relay/IAM authentication' })
   .refine(v => v.NODE_ENV !== 'production' || (!!v.S3_ACCESS_KEY_ID === !!v.S3_SECRET_ACCESS_KEY), { path: ['S3_ACCESS_KEY_ID'], message: 'Configure both S3 access key fields, or neither when using workload identity' });
 export const env = envSchema.parse(process.env);

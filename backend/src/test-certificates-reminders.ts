@@ -16,20 +16,26 @@ import { runReminderCycle } from './services/reminders';
 import { dispatchNotificationEmail, notifyUsers } from './services/platformEvents';
 
 async function main() {
-  const productionEnv = { ...process.env, NODE_ENV: 'production', AI_CHAT_PROVIDER: 'gemini', MONGODB_URI: 'mongodb+srv://cluster.example/vertexlearn', CLIENT_URL: 'https://learn.example', JWT_ACCESS_SECRET: 'production-access-secret-at-least-32-characters', JWT_REFRESH_SECRET: 'production-refresh-secret-at-least-32-characters', STORAGE_DRIVER: 's3', S3_BUCKET: 'private-test-bucket', SMTP_HOST: 'smtp.example', SMTP_FROM: 'VertexLearn <noreply@example.test>', GEMINI_API_KEY: 'test-gemini-key', CODE_RUNNER_URL: 'https://runner.internal.example', CODE_RUNNER_AUTH_TOKEN: 'test-runner-token', CODE_RUNNER_AUTH_USER: 'vertexlearn' };
+  const productionEnv = { ...process.env, NODE_ENV: 'production', AI_CHAT_PROVIDER: 'gemini', MONGODB_URI: 'mongodb+srv://cluster.example/vertexlearn', CLIENT_URL: 'https://learn.example', JWT_ACCESS_SECRET: 'production-access-secret-at-least-32-characters', JWT_REFRESH_SECRET: 'production-refresh-secret-at-least-32-characters', STORAGE_DRIVER: 's3', S3_BUCKET: 'private-test-bucket', S3_REGION: 'auto', S3_ENDPOINT: '', SMTP_HOST: 'smtp.example', SMTP_FROM: 'VertexLearn <noreply@example.test>', SMTP_USER: '', SMTP_PASSWORD: '', EMAIL_DELIVERY_ENABLED: 'true', CODE_EXECUTION_ENABLED: 'true', GEMINI_API_KEY: 'test-gemini-key', CODE_RUNNER_URL: 'https://runner.internal.example', CODE_RUNNER_AUTH_TOKEN: 'test-runner-token', CODE_RUNNER_AUTH_USER: 'vertexlearn' };
   assert.equal(envSchema.safeParse({ ...productionEnv, JWT_ACCESS_SECRET: 'short' }).success, false, 'production rejects short JWT secrets');
   assert.equal(envSchema.safeParse({ ...productionEnv, JWT_REFRESH_SECRET: productionEnv.JWT_ACCESS_SECRET }).success, false, 'production requires distinct JWT secrets');
   assert.equal(envSchema.safeParse({ ...productionEnv, CLIENT_URL: 'http://localhost:5173' }).success, false, 'production rejects local origins');
   assert.equal(envSchema.safeParse({ ...productionEnv, CLIENT_URL: 'https://learn.example/path' }).success, false, 'production rejects non-origin CORS entries');
   assert.equal(envSchema.parse({}).AI_CHAT_PROVIDER, 'gemini', 'Gemini is the default provider');
+  assert.equal(envSchema.parse({}).EMAIL_DELIVERY_ENABLED, false, 'optional email delivery defaults off');
+  assert.equal(envSchema.parse({}).CODE_EXECUTION_ENABLED, false, 'code execution defaults off');
   assert.equal(envSchema.safeParse({ ...productionEnv, GEMINI_API_KEY: '' }).success, false, 'enabled production AI requires Gemini credentials for chat and embeddings');
   assert.equal(envSchema.safeParse({ ...productionEnv, AI_CHAT_PROVIDER: 'openai' }).success, false, 'other cloud providers are not accepted');
   assert.equal(envSchema.safeParse({ ...productionEnv, MONGODB_URI: 'mongodb://localhost/vertexlearn' }).success, false, 'production requires Atlas SRV');
   assert.equal(envSchema.safeParse({ ...productionEnv, STORAGE_DRIVER: 's3', S3_BUCKET: '' }).success, false, 'S3 requires a bucket');
-  assert.equal(envSchema.safeParse({ ...productionEnv, SMTP_HOST: '' }).success, false, 'production requires SMTP for account recovery');
+  assert.equal(envSchema.safeParse({ ...productionEnv, SMTP_HOST: '' }).success, false, 'production requires SMTP when email delivery is enabled');
   assert.equal(envSchema.safeParse({ ...productionEnv, CODE_RUNNER_URL: 'http://runner.example' }).success, false, 'production requires an authenticated HTTPS runner');
   assert.equal(envSchema.safeParse({ ...productionEnv, CODE_RUNNER_AUTH_TOKEN: '' }).success, false, 'production requires runner authentication');
   assert.equal(envSchema.safeParse(productionEnv).success, true, 'valid production configuration is accepted');
+  const phasedProduction = { ...productionEnv, EMAIL_DELIVERY_ENABLED: 'false', SMTP_HOST: '', SMTP_FROM: '', SMTP_USER: '', SMTP_PASSWORD: '', CODE_EXECUTION_ENABLED: 'false', CODE_RUNNER_URL: '', CODE_RUNNER_AUTH_TOKEN: '', CODE_RUNNER_AUTH_USER: '' };
+  assert.equal(envSchema.safeParse(phasedProduction).success, true, 'production can start before SMTP and code runner are deployed');
+  assert.equal(envSchema.safeParse({ ...productionEnv, S3_ENDPOINT: 'http://objects.example' }).success, false, 'production rejects insecure S3 endpoints');
+  assert.equal(envSchema.safeParse({ ...productionEnv, S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com' }).success, true, 'Cloudflare R2 HTTPS endpoint is accepted by the S3 configuration');
   await mongoose.connect(env.MONGODB_URI);
   await Promise.all([Certificate.init(), Notification.init()]);
   const server = app.listen(0);
@@ -147,7 +153,8 @@ async function main() {
     await NotificationPreference.updateOne({ user: studentId }, { $set: { email: true } });
     await notifyUsers([studentId], { type: 'PLATFORM', title: 'Retryable test email', body: 'Exercise the durable email retry path.', dedupeKey: `email-retry:${stamp}` });
     const emailNotice = await Notification.findOne({ user: studentId, dedupeKey: `email-retry:${stamp}:${studentId}` });
-    assert(emailNotice); assert.equal(emailNotice.emailStatus, 'PENDING', 'SMTP absence leaves email safely queued');
+    assert(emailNotice); assert.equal(emailNotice.inAppEnabled, true, 'in-app notification remains active while email is disabled'); assert.equal(emailNotice.emailRequested, false, 'disabled email delivery does not enqueue an email');
+    await Notification.updateOne({ _id: emailNotice._id }, { $set: { emailRequested: true, emailStatus: 'PENDING' } });
     await dispatchNotificationEmail(String(emailNotice._id), now, async () => false, () => true);
     const failedEmail = await Notification.findById(emailNotice._id);
     assert.equal(failedEmail?.emailStatus, 'FAILED'); assert.equal(failedEmail?.emailAttempts, 1);

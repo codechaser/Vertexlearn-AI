@@ -4,6 +4,7 @@ import { Notification, NotificationPreference } from '../models/Community';
 import { StudyPlan } from '../models/AI';
 import { User } from '../models/User';
 import { dispatchNotificationEmail, notifyUsers } from './platformEvents';
+import { emailAvailable } from './email';
 
 const localParts = (date: Date, timezone: string) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
   timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -103,7 +104,7 @@ export async function runReminderCycle(now = new Date()) {
     if (!before && await Notification.exists({ dedupeKey: `${dedupeKey}:${userId}` })) created++;
   }
 
-  const pendingEmails = await Notification.find({
+  const pendingEmails = emailAvailable() ? await Notification.find({
     emailRequested: true,
     emailAttempts: { $lt: 5 },
     $or: [
@@ -111,7 +112,7 @@ export async function runReminderCycle(now = new Date()) {
       { emailStatus: 'FAILED', $or: [{ emailNextAttemptAt: null }, { emailNextAttemptAt: { $lte: now } }] },
       { emailStatus: 'SENDING', emailLeaseUntil: { $lte: now } },
     ],
-  }).sort({ createdAt: 1 }).limit(100).select('_id').lean();
+  }).sort({ createdAt: 1 }).limit(100).select('_id').lean() : [];
   for (const item of pendingEmails) await dispatchNotificationEmail(String(item._id), now);
   return { created, pendingEmails: pendingEmails.length };
 }

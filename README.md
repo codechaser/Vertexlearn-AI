@@ -61,9 +61,9 @@ Install Chromium with `npx playwright install chromium`, then run `npm run test:
 
 ## Account recovery and coding practice
 
-Configure SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`) to deliver password reset email. Requests return a generic message regardless of whether an email is registered. Profile pictures are private and stored through the configured local/S3 adapter.
+Set `EMAIL_DELIVERY_ENABLED=true` and configure SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`) to deliver password reset email. With delivery disabled or SMTP configuration absent, password-reset requests clearly report that email recovery is unavailable; they do not create a reset token or claim an email was sent. With delivery active, responses do not reveal whether an email is registered. Profile pictures are private and stored through the configured local/S3 adapter.
 
-The practice catalog is seeded with one sample problem. For real code execution, configure `CODE_RUNNER_URL` to a private Judge0 CE-compatible sandbox; optionally set `CODE_RUNNER_AUTH_TOKEN` and `CODE_RUNNER_AUTH_USER`. The API submits to and polls that external service with per-run CPU, wall-time, memory, and timeout limits. It never runs learner code inside the backend process. Without a configured runner, the workspace remains viewable but submit returns 503. See [deployment setup](docs/deployment.md) and [API documentation](docs/api-documentation.md).
+The practice catalog is seeded with one sample problem. `CODE_EXECUTION_ENABLED` defaults to `false`, so the coding workspace remains viewable while submissions return HTTP 503. To enable execution, configure it as `true` with an authenticated HTTPS Judge0-compatible sandbox using `CODE_RUNNER_URL`, `CODE_RUNNER_AUTH_TOKEN`, and `CODE_RUNNER_AUTH_USER`. The API submits to and polls that external service with per-run CPU, wall-time, memory, and timeout limits; it never runs learner code inside the backend process. `EMAIL_DELIVERY_ENABLED` also defaults to `false`; in-app notifications continue to work, and password reset reports that email recovery is unavailable until email delivery is enabled and SMTP is configured. See [deployment setup](docs/deployment.md) and [API documentation](docs/api-documentation.md).
 
 ## AI Tutor setup
 

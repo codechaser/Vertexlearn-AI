@@ -89,6 +89,7 @@ router.get('/submissions/mine', authenticate, allowRoles('STUDENT'), asyncHandle
 }));
 
 router.post('/:id/submit', authenticate, allowRoles('STUDENT'), submitLimiter, asyncHandler(async (req, res) => {
+  if (!env.CODE_EXECUTION_ENABLED) throw new HttpError(503, 'Code execution is currently disabled. Your coding workspace remains available, but submissions cannot be run.');
   const data = z.object({ language: z.enum(['javascript', 'python', 'cpp', 'java']), sourceCode: z.string().min(1).max(30000) }).parse(req.body);
   const problem = await CodingProblem.findOne({ _id: req.params.id, published: true });
   if (!problem) throw new HttpError(404, 'Problem not found');

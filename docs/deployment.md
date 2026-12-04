@@ -11,7 +11,7 @@ flowchart LR
   Render -->|TLS, least privilege| Atlas["MongoDB Atlas"]
   Render -->|private objects| S3["Private S3-compatible bucket"]
   Render -->|HTTPS + auth| Judge["Private Judge0-compatible runner"]
-  Render -->|TLS SMTP| SMTP["Email provider"]
+  Render -. optional TLS SMTP .-> SMTP["Email provider"]
   Render -->|server-side key| AI["Google Gemini Developer API: chat + embeddings"]
 ```
 
@@ -35,7 +35,8 @@ Set backend values in the Render service's secret/environment settings. Use uniq
 | `S3_ENDPOINT` | Provider-dependent | Endpoint for S3-compatible services other than AWS. |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Provider-dependent | Set both for key-based access, or neither when workload identity is available. |
 | `S3_FORCE_PATH_STYLE` | Provider-dependent | Usually `false` for AWS; use provider-specific setting. |
-| `SMTP_HOST`, `SMTP_FROM` | Yes | SMTP transport and verified sender for password resets/notification email. |
+| `EMAIL_DELIVERY_ENABLED` | Optional; default `false` | Set `true` only when SMTP delivery should be active. When false, SMTP is not required; in-app notifications continue, and password reset returns a clear unavailable response. |
+| `SMTP_HOST`, `SMTP_FROM` | Required only when `EMAIL_DELIVERY_ENABLED=true` | SMTP transport and verified sender for password resets/notification email. |
 | `SMTP_PORT`, `SMTP_SECURE` | Optional | Default port 587 and TLS mode false (STARTTLS-capable transport). Follow provider settings. |
 | `SMTP_USER`, `SMTP_PASSWORD` | Provider-dependent | Set both for authenticated SMTP, or neither for an authorized relay. |
 | `PASSWORD_RESET_TOKEN_TTL_MINUTES` | Optional | Expiry from 5 to 120 minutes; default 30. |
@@ -46,21 +47,22 @@ Set backend values in the Render service's secret/environment settings. Use uniq
 | `GEMINI_EMBEDDING_MODEL` | Optional | Gemini embedding model; default `gemini-embedding-001`. |
 | `AI_EMBEDDING_DIMENSIONS` | Optional | Must match Gemini output dimensionality and Atlas index; default 1536 (supported by `gemini-embedding-001`). |
 | `AI_CHUNK_SIZE`, `AI_CHUNK_OVERLAP`, `AI_VECTOR_INDEX` | Optional | Ingestion limits and Atlas Vector Search index name. Overlap must be smaller than chunk size. |
-| `CODE_RUNNER_URL` | Yes | Private HTTPS Judge0-compatible API URL. |
-| `CODE_RUNNER_AUTH_TOKEN`, `CODE_RUNNER_AUTH_USER` | Yes | Runner authentication headers; both required by production validation. |
+| `CODE_EXECUTION_ENABLED` | Optional; default `false` | When false, the practice workspace remains available but submissions return HTTP 503. When true, the API requires an authenticated HTTPS runner and never executes code in Express. |
+| `CODE_RUNNER_URL` | Required only when `CODE_EXECUTION_ENABLED=true` | Private HTTPS Judge0-compatible API URL. |
+| `CODE_RUNNER_AUTH_TOKEN`, `CODE_RUNNER_AUTH_USER` | Required only when code execution is enabled | Runner authentication headers; both required by configuration validation. |
 | `CODE_RUNNER_TIMEOUT_MS` | Optional | API request/poll budget from 1–30 seconds; default 15 seconds. Also enforce sandbox-side CPU, wall-time, memory, process, and network limits. |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Not used by production app | Development/test seed inputs only. The demo seed refuses `NODE_ENV=production`. Bootstrap production admin through a separately controlled procedure. |
 | `VITE_API_BASE_URL` | Yes, Vercel build | Public API base URL including `/api/v1`, for example `https://<render-service>.onrender.com/api/v1`. Never put secrets in `VITE_*`. |
 
-The repository's `.env.production.example` contains placeholders only. Keep production values in the hosting provider's secret manager. Gemini free-tier availability and rate limits are controlled by Google, can change, and are not guaranteed; the application does not bypass them. Google's current free-tier terms say submitted content may be used to improve its products, so review [Gemini API pricing and terms](https://ai.google.dev/gemini-api/docs/pricing) before sending private learner/course material. SMTP can use a relay without username/password if the provider authorizes the Render service; the application requires a host and sender address. S3 can use a workload identity if available, otherwise provide both access-key variables.
+The repository's `.env.production.example` contains placeholders only. Keep production values in the hosting provider's secret manager. Gemini free-tier availability and rate limits are controlled by Google, can change, and are not guaranteed; the application does not bypass them. Google's current free-tier terms say submitted content may be used to improve its products, so review [Gemini API pricing and terms](https://ai.google.dev/gemini-api/docs/pricing) before sending private learner/course material. When email delivery is enabled, SMTP can use an authorized relay without username/password, but the application requires a host and sender address. Cloudflare R2 is compatible with the existing AWS SDK v3 storage adapter: set `S3_REGION=auto`, `S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com`, and the R2 bucket-scoped S3 credentials; the bucket must remain private. See Cloudflare's [AWS SDK for JavaScript v3 example](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/) and [S3 API compatibility notes](https://developers.cloudflare.com/r2/api/s3/api/). AWS S3 can use a workload identity if available, otherwise provide both access-key variables.
 
 ## Pre-deployment checks
 
 1. Review [the PRD acceptance matrix](PRD_ACCEPTANCE_MATRIX.md), this runbook, and the current release commit.
 2. Create an Atlas database and least-privilege database user. Restrict network access to the chosen Render egress policy. Configure Atlas backups/point-in-time recovery appropriate to the service tier. Create the `course_chunks_vector` Atlas Search index with the documented vector dimensions and `embeddingSpace` filter if RAG is enabled. Before release, compare Atlas collection indexes with the Mongoose schema definitions; validate existing data before creating unique indexes and verify the unique constraints for enrollment, review, certificate, daily activity, and notification idempotency. Run the Gemini embedding migration in a controlled maintenance window: preview with `npm --workspace backend run ai:reembed-gemini -- --dry-run`, then run `npm --workspace backend run ai:reembed-gemini` with backend DB access and the Gemini key configured. It is resumable; verify the remaining stale count is zero before considering legacy course material fully searchable.
 3. Create a private S3-compatible bucket. Block public access, enable encryption and versioning where supported, define lifecycle/backup policy, and give the API only required object read/write/delete access. Verify CORS only if direct browser object access is deliberately introduced; current file authorization is API-mediated.
-4. Provision a private Judge0-compatible service with worker isolation, no unnecessary network egress, authenticated ingress, and worker-side CPU/wall-time/memory/process limits. Do not expose it publicly. Confirm the endpoint and authentication protocol match the application.
-5. Configure a verified SMTP sender and credentials/relay policy. Confirm reset links point to the canonical Vercel origin.
+4. If code execution is part of the initial release, provision a private Judge0-compatible service with worker isolation, no unnecessary network egress, authenticated ingress, and worker-side CPU/wall-time/memory/process limits. Do not expose it publicly. Confirm the HTTPS endpoint and authentication protocol match the application. Otherwise set `CODE_EXECUTION_ENABLED=false`; the workspace remains usable and submissions return 503.
+5. If email delivery is part of the initial release, configure a verified SMTP sender and credentials/relay policy, then set `EMAIL_DELIVERY_ENABLED=true`. Confirm reset links point to the canonical Vercel origin. Otherwise leave it false; reset clearly reports that email recovery is unavailable while in-app notifications continue.
 6. Create the Render web service from the repository root using the backend Dockerfile or the documented Node build/start commands. Set all required backend variables in Render. Configure health check path `/api/v1/health`; set a reasonable startup and request timeout. Do not run the demo `npm run seed` against production.
 7. Build and deploy the frontend on Vercel from `frontend` (or monorepo root with the matching workspace commands), set `VITE_API_BASE_URL` before building, and keep `frontend/vercel.json` SPA fallback active.
 8. Set Render `CLIENT_URL` to the exact canonical Vercel origin, redeploy the API, then verify browser CORS from that origin. Use a separate controlled allowlist for any approved preview origin; avoid wildcard origins.
@@ -118,10 +120,10 @@ Record release, date, tester, environment, pass/fail, and sanitized evidence. Us
 
 - [ ] Verify Vercel origin succeeds and an unapproved origin is rejected by CORS.
 - [ ] Verify S3 upload, authorized read, denial, and deletion behavior without public ACL access.
-- [ ] Verify SMTP reset delivery and bounce/failure handling.
+- [ ] With `EMAIL_DELIVERY_ENABLED=false`, verify reset shows the unavailable message and in-app notifications still arrive; with it enabled, verify SMTP reset delivery and bounce/failure handling.
 - [ ] Verify AI response and a provider outage/error path.
 - [ ] Verify reminder scheduler has one active owner or duplicate-safe behavior across API instances.
-- [ ] Verify Judge0-compatible runner auth, timeout, CPU, wall-time, memory, and network isolation from the runner's own controls.
+- [ ] With `CODE_EXECUTION_ENABLED=false`, verify the workspace loads and submissions return 503; when enabled, verify Judge0-compatible runner auth, timeout, CPU, wall-time, memory, and network isolation from the runner's own controls.
 - [ ] Check desktop and mobile navigation, dark mode, error/loading states, and the browser console for uncaught errors.
 
 ## CI/CD
@@ -150,7 +152,7 @@ CI uses fixed throwaway credentials only for local test/seed processes. They are
 
 ## Troubleshooting
 
-- **API startup rejected configuration:** verify every production-required variable is present and valid; the app deliberately refuses local MongoDB, local storage, insecure origins, identical/short JWT secrets, missing SMTP, a missing `GEMINI_API_KEY` when AI is enabled, or missing authenticated HTTPS runner settings.
+- **API startup rejected configuration:** verify every production-required variable is present and valid; the app deliberately refuses local MongoDB, local storage, insecure S3 endpoints/origins, identical/short JWT secrets, missing SMTP when email is enabled, a missing `GEMINI_API_KEY` when AI is enabled, or missing authenticated HTTPS runner settings when code execution is enabled.
 - **MongoDB connection failure:** verify Atlas user, URL-encoded password, TLS URI, network access, and database permissions. Never paste a connection URI into issue text or logs.
 - **Health returns 503:** check Render startup logs and Atlas connectivity; `/api/v1/health` reports database readiness only.
 - **CORS failure:** use exact HTTPS Vercel origins (no path/trailing slash) in `CLIENT_URL` and rebuild the frontend with the intended API URL.
