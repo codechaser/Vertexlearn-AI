@@ -148,14 +148,20 @@ async function retryTransient<T>(request: () => Promise<T>): Promise<T> {
 }
 
 function safeProviderDetail(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error);
-  return raw
-    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
-    .replace(/([?&]key=)[^&\\s]+/gi, '$1[REDACTED]')
-    .replace(/(x-goog-api-key|api[_-]?key|authorization)(["'\\s:=]+)[^,\\s"' }]+/gi, '$1$2[REDACTED]')
-    .replace(/Bearer\\s+[^\\s,]+/gi, 'Bearer [REDACTED]')
-    .replace(/[\\r\\n\\t]+/g, ' ')
-    .slice(0, 400);
+  const message = messageOf(error);
+  if (/user location is not supported for the api use/.test(message)) {
+    return 'FAILED_PRECONDITION: User location is not supported for the API use.';
+  }
+  if (/api_key_invalid|api key (is )?not valid|invalid api key|api key invalid/.test(message)) {
+    return 'API_KEY_INVALID: Google rejected the configured key.';
+  }
+  if (/resource_exhausted|quota|rate.?limit|daily limit/.test(message)) {
+    return 'RESOURCE_EXHAUSTED: Provider quota or rate limit reached.';
+  }
+  if (/permission_denied/.test(message)) return 'PERMISSION_DENIED: Provider denied this request.';
+  if (/invalid_argument/.test(message)) return 'INVALID_ARGUMENT: Provider rejected request parameters.';
+  const status = statusOf(error);
+  return status ? `HTTP ${status}: provider details redacted.` : 'Provider details redacted.';
 }
 
 function providerError(error: unknown, feature: 'chat' | 'embedding'): HttpError {
