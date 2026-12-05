@@ -147,6 +147,17 @@ async function retryTransient<T>(request: () => Promise<T>): Promise<T> {
   }
 }
 
+function safeProviderDetail(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  return raw
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+    .replace(/([?&]key=)[^&\\s]+/gi, '$1[REDACTED]')
+    .replace(/(x-goog-api-key|api[_-]?key|authorization)(["'\\s:=]+)[^,\\s"' }]+/gi, '$1$2[REDACTED]')
+    .replace(/Bearer\\s+[^\\s,]+/gi, 'Bearer [REDACTED]')
+    .replace(/[\\r\\n\\t]+/g, ' ')
+    .slice(0, 400);
+}
+
 function providerError(error: unknown, feature: 'chat' | 'embedding'): HttpError {
   if (error instanceof HttpError) return error;
   const status = statusOf(error);
@@ -176,6 +187,6 @@ function providerError(error: unknown, feature: 'chat' | 'embedding'): HttpError
     result = new HttpError(502, `Gemini could not complete this ${feature} request. Check the request and provider configuration.`);
   }
   // Never log raw upstream messages, prompts, keys, or request bodies.
-  console.error('Gemini request failed', { feature, status: status || undefined, category });
+  console.error('Gemini request failed', { feature, status: status || undefined, category, detail: safeProviderDetail(error) });
   return result;
 }
