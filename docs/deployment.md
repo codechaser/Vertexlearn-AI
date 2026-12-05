@@ -73,7 +73,7 @@ The repository's `.env.production.example` contains placeholders only. Keep prod
 
 For Render's Node runtime with repository root as service root:
 
-- Build: `npm ci && npm --workspace backend run build`
+- Build: `npm ci --include=dev && npm --workspace backend run build` (Render sets `NODE_ENV=production`, so include dev dependencies to install the lockfile-pinned TypeScript compiler used for the build).
 - Start: `npm --workspace backend start`
 
 For Vercel, build the frontend workspace with `npm ci && npm --workspace frontend run build`; output directory is `frontend/dist` when building from repository root (or `dist` when the project root is `frontend`). Confirm the configured root/build paths agree. `VITE_API_BASE_URL` is baked into the client at build time.
