@@ -164,7 +164,10 @@ function providerError(error: unknown, feature: 'chat' | 'embedding'): HttpError
   const message = messageOf(error);
   let category: string;
   let result: HttpError;
-  if (/api_key_invalid|api key (is )?not valid|invalid api key|api key invalid/.test(message)) {
+  if (/user location is not supported for the api use/.test(message)) {
+    category = 'location-restriction';
+    result = new HttpError(503, 'Google blocked this Gemini request based on the backend network location. Check the provider-visible outbound IP classification or contact the hosting provider and Google.');
+  } else if (/api_key_invalid|api key (is )?not valid|invalid api key|api key invalid/.test(message)) {
     category = 'invalid-key';
     result = new HttpError(503, 'Gemini rejected the configured API key. Check GEMINI_API_KEY in the backend environment.');
   } else if (status === 429 || /resource_exhausted|insufficient_quota|credit_balance_exhausted|quota|credit balance|rate.?limit|requests per minute|daily limit/.test(message)) {

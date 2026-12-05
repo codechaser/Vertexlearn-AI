@@ -18,6 +18,7 @@
     "test:milestone5": "tsx src/test-milestone5.ts",
     "test:milestone6": "tsx src/test-milestone6.ts",
     "test:assignment-targets": "tsx src/test-assignment-targets.ts",
+    "ai:smoke:gemini": "tsx src/scripts/geminiSmoke.ts",
     "ai:reembed-gemini": "tsx src/scripts/reembedGemini.ts"
   },
   "dependencies": {
