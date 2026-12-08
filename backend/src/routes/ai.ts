@@ -17,6 +17,7 @@ import { ensureCourseAccess, ensureInstructor } from '../services/learningAccess
 import { aiAvailability, embedText, generateText, GEMINI_EMBEDDING_SPACE } from '../services/aiProviders';
 import { indexMaterial, lectureMaterial, retrieveCourseChunks } from '../services/knowledgeBase';
 import { tutorGreeting } from '../services/tutorGreeting';
+import { isReviewPlanningQuestion, recommendCourseReview } from '../services/tutorReview';
 import { parseStructured } from '../services/aiStructured';
 import { storage } from '../services/storage';
 import { notifyUsers } from '../services/platformEvents';
@@ -55,7 +56,7 @@ r.post('/chat/sessions/:id/messages',asyncHandler(async(q,s)=>{
   if(userMessage&&userMessage.content!==v.message)throw new HttpError(409,'This request ID was already used for a different message.');
   const existingAnswer:any=session.messages.find((message:any)=>message.role==='assistant'&&message.requestId===requestId);
   if(existingAnswer)return ok(s,{answer:existingAnswer.content,citations:existingAnswer.citations||[],sessionId:session._id,cached:true});
-  const greeting=tutorGreeting(v.message);
+  const greeting=tutorGreeting(v.message),reviewPlan=isReviewPlanningQuestion(v.message);
   if(!userMessage){session.messages.push({role:'user',content:v.message,requestId,generationStatus:'pending'} as any);userMessage=session.messages[session.messages.length-1] as any}
   else userMessage.generationStatus='pending';
   if(!greeting&&(!session.title||session.title==='New conversation'))session.title=v.message.slice(0,70);
@@ -63,6 +64,7 @@ r.post('/chat/sessions/:id/messages',asyncHandler(async(q,s)=>{
   try{
     let answer:string,cited:any[];
     if(greeting){answer=greeting;cited=[]}
+    else if(reviewPlan){const recommendation=await recommendCourseReview(c,q.user!.id);answer=recommendation.answer;cited=recommendation.citations}
     else{
       const queryVector=await embedText(v.message),chunks=await retrieveCourseChunks(String(c._id),queryVector,6);
       if(!chunks.length){answer='I could not find enough indexed material in this course to answer that reliably. Ask your instructor to index the relevant lecture or document, then try again.';cited=[]}
