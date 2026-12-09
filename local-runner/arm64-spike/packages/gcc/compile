@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+for source in "$@"; do
+  case "$source" in
+    *.cpp|*.cc|*.cxx) g++ -std=c++17 -O2 "$source" -o a.out ;;
+    *.c) gcc -std=c11 -O2 "$source" -lm -o a.out ;;
+    *) echo "Unsupported C/C++ source extension" >&2; exit 2 ;;
+  esac
+done

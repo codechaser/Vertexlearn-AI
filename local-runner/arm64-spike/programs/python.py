@@ -1,0 +1,1 @@
+print("ARM64_PYTHON_OK")

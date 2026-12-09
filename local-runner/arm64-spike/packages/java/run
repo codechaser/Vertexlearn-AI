@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source_file="$1"
+shift
+class_name="${source_file##*/}"
+class_name="${class_name%.java}"
+exec java -cp . "$class_name" "$@"

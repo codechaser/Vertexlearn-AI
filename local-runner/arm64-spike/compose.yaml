@@ -1,0 +1,53 @@
+name: vertexlearn-arm64-spike
+
+services:
+  piston:
+    platform: linux/arm64
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: vertexlearn-piston:arm64-spike
+    privileged: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:2000:2000"
+    tmpfs:
+      - /tmp:exec
+    environment:
+      PISTON_MAX_CONCURRENT_JOBS: "1"
+      PISTON_OUTPUT_MAX_SIZE: "65536"
+      PISTON_DISABLE_NETWORKING: "true"
+      PISTON_COMPILE_TIMEOUT: "10000"
+      PISTON_COMPILE_CPU_TIME: "10000"
+      PISTON_COMPILE_MEMORY_LIMIT: "536870912"
+      PISTON_RUN_TIMEOUT: "3000"
+      PISTON_RUN_CPU_TIME: "3000"
+      PISTON_RUN_MEMORY_LIMIT: "134217728"
+    cpus: 2.0
+    mem_limit: 3g
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:2000/api/v2/runtimes', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  judge0-bridge:
+    platform: linux/arm64
+    build:
+      context: ../bridge
+      dockerfile: Dockerfile
+    image: vertexlearn-bridge:arm64-spike
+    restart: unless-stopped
+    env_file:
+      - ${ARM64_ENV_FILE:?Set ARM64_ENV_FILE to a temporary runner env file}
+    environment:
+      PORT: "2359"
+      PISTON_URL: http://piston:2000
+    depends_on:
+      piston:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:2359:2359"
+    cpus: 0.5
+    mem_limit: 256m

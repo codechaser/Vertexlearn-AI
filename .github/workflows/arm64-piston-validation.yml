@@ -1,0 +1,94 @@
+name: Native ARM64 Piston Validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arm64-piston-validation
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm64-piston-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out validation branch
+        uses: actions/checkout@v4
+
+      - name: Confirm native ARM64 host and Docker
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          docker info --format '{{.Architecture}}' | grep -E '^(aarch64|arm64)$'
+          docker version
+          docker compose version
+
+      - name: Set up Node for API validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Create isolated bridge credentials
+        run: |
+          set -euo pipefail
+          umask 077
+          env_file="${RUNNER_TEMP}/vertexlearn-arm64-bridge.env"
+          bridge_user="$(openssl rand -hex 24)"
+          bridge_token="$(openssl rand -hex 32)"
+          printf 'BRIDGE_AUTH_USER=%s\nBRIDGE_AUTH_TOKEN=%s\n' "$bridge_user" "$bridge_token" > "$env_file"
+          unset bridge_user bridge_token
+          printf 'ARM64_ENV_FILE=%s\n' "$env_file" >> "$GITHUB_ENV"
+
+      - name: Build Piston and bridge natively for ARM64
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$ARM64_ENV_FILE" -f local-runner/arm64-spike/compose.yaml build --pull
+          image_arch="$(docker image inspect vertexlearn-piston:arm64-spike --format '{{.Os}}/{{.Architecture}}')"
+          test "$image_arch" = linux/arm64
+          printf 'Piston image architecture: %s\n' "$image_arch"
+
+      - name: Start isolated test services and check architecture
+        run: |
+          set -euo pipefail
+          docker compose --env-file "$ARM64_ENV_FILE" -f local-runner/arm64-spike/compose.yaml up -d
+          docker compose --env-file "$ARM64_ENV_FILE" -f local-runner/arm64-spike/compose.yaml ps
+          docker compose --env-file "$ARM64_ENV_FILE" -f local-runner/arm64-spike/compose.yaml exec -T piston sh -ec '
+            test "$(uname -m)" = aarch64
+            test "$(node -p process.arch)" = arm64
+            readelf -h /usr/local/bin/isolate | grep -E "Machine:.*AArch64"
+            test "$PISTON_MAX_CONCURRENT_JOBS" = 1
+            test "$PISTON_OUTPUT_MAX_SIZE" = 65536
+            test "$PISTON_DISABLE_NETWORKING" = true
+            printf "Piston, Node, and Isolate report ARM64; concurrency=1, output=65536, networking=disabled.\n"
+            mkdir -p /opt
+            printf "ARM64_HOST_SENTINEL\n" > /opt/arm64-host-sentinel
+          '
+          piston_port="$(docker compose --env-file "$ARM64_ENV_FILE" -f local-runner/arm64-spike/compose.yaml port piston 2000)"
+          bridge_port="$(docker compose --env-file "$ARM64_ENV_FILE" -f local-runner/arm64-spike/compose.yaml port judge0-bridge 2359)"
+          [[ "$piston_port" == 127.0.0.1:* ]]
+          [[ "$bridge_port" == 127.0.0.1:* ]]
+          printf 'Private loopback ports: Piston %s; bridge %s\n' "$piston_port" "$bridge_port"
+
+      - name: Run Piston runtime, sandbox, and authenticated bridge tests
+        run: node local-runner/arm64-spike/scripts/validate.mjs
+        env:
+          PISTON_TEST_URL: http://127.0.0.1:2000
+          BRIDGE_TEST_URL: http://127.0.0.1:2359
+
+      - name: Stop ephemeral validation containers and remove test credentials
+        if: always()
+        run: |
+          set +e
+          if [[ -n "${ARM64_ENV_FILE:-}" && -f "$ARM64_ENV_FILE" ]]; then
+            docker compose --env-file "$ARM64_ENV_FILE" -f local-runner/arm64-spike/compose.yaml down --volumes --remove-orphans
+            rm -f "$ARM64_ENV_FILE"
+          fi
