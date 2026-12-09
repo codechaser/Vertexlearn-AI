@@ -4,7 +4,8 @@
 ARG PISTON_COMMIT=de2b365ac759670a3a0d13ea208a0869a92c7e64
 ARG ISOLATE_COMMIT=af6db68042c3aa0ded80787fbb78bc0846ea2114
 ARG PYTHON_VERSION=3.12.0
-ARG NODE_VERSION=20.11.1
+ARG NODE_VERSION=24.24.0
+ARG NODE_SHA256=1d72b6c0f94bed300f455af7a57c373b1b899cf6768c51176b336a200db5de31
 ARG GCC_VERSION=10.2.0
 
 FROM debian:bookworm-slim AS piston-source
@@ -50,15 +51,15 @@ RUN set -eux; \
 
 FROM buildpack-deps:bookworm AS node-runtime
 ARG NODE_VERSION
+ARG NODE_SHA256
 RUN set -eux; \
     test "$(dpkg --print-architecture)" = arm64; \
-    curl -fsSLo /tmp/SHASUMS256.txt "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"; \
-    curl -fsSLo "/tmp/node-v${NODE_VERSION}-linux-arm64.tar.xz" "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-arm64.tar.xz"; \
-    grep " node-v${NODE_VERSION}-linux-arm64.tar.xz$" /tmp/SHASUMS256.txt | (cd /tmp && sha256sum -c -); \
+    curl -fsSLo /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-arm64.tar.xz"; \
+    echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c -; \
     mkdir -p "/piston/packages/node/${NODE_VERSION}"; \
-    tar -xJf "/tmp/node-v${NODE_VERSION}-linux-arm64.tar.xz" --strip-components=1 -C "/piston/packages/node/${NODE_VERSION}"; \
+    tar -xJf /tmp/node.tar.xz --strip-components=1 -C "/piston/packages/node/${NODE_VERSION}"; \
     "/piston/packages/node/${NODE_VERSION}/bin/node" --version | grep -Fx "v${NODE_VERSION}"; \
-    rm -f /tmp/SHASUMS256.txt "/tmp/node-v${NODE_VERSION}-linux-arm64.tar.xz"
+    rm -f /tmp/node.tar.xz
 
 FROM buildpack-deps:bookworm AS gcc-build
 ARG GCC_VERSION
@@ -80,15 +81,16 @@ RUN set -eux; \
     "/piston/packages/gcc/${GCC_VERSION}/bin/g++" --version | grep -F "${GCC_VERSION}"; \
     rm -rf /tmp/gcc-src /tmp/gcc-build /tmp/gcc.tar.xz
 
-FROM node:20.11.1-bookworm-slim AS piston
+FROM debian:bookworm-slim AS piston
 ARG PYTHON_VERSION
 ARG NODE_VERSION
 ARG GCC_VERSION
 ENV DEBIAN_FRONTEND=noninteractive
+ENV PATH="/piston/packages/node/${NODE_VERSION}/bin:${PATH}"
 RUN set -eux; \
     test "$(dpkg --print-architecture)" = arm64; \
     apt-get update; \
-    apt-get install -y --no-install-recommends bash coreutils util-linux procps locales \
+    apt-get install -y --no-install-recommends bash ca-certificates coreutils util-linux procps locales \
       libcap2 libssl3 zlib1g libffi8 libsqlite3-0 libbz2-1.0 liblzma5 libreadline8 \
       libc6-dev \
       libncursesw6 libgdbm6 libuuid1 libstdc++6 binutils openjdk-17-jdk-headless; \
@@ -99,6 +101,7 @@ RUN set -eux; \
 
 COPY --from=isolate-build /usr/local/bin/isolate /usr/local/bin/isolate
 COPY --from=isolate-build /usr/local/etc/isolate /usr/local/etc/isolate
+COPY --from=node-runtime /piston/packages/node /piston/packages/node
 COPY --from=piston-source /src/api/package.json /src/api/package-lock.json /piston_api/
 WORKDIR /piston_api
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \

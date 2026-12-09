@@ -46,10 +46,10 @@ assert.equal(runtimesResponse.status, 200, 'Piston runtime list is unavailable')
 const runtimes = await runtimesResponse.json();
 const hasRuntime = (language, version) => runtimes.some(runtime => runtime.language === language && runtime.version === version);
 assert.ok(hasRuntime('python', '3.12.0'), 'Python 3.12.0 is not registered');
-assert.ok(hasRuntime('javascript', '20.11.1'), 'JavaScript/Node 20.11.1 is not registered');
+assert.ok(hasRuntime('javascript', '24.24.0'), 'JavaScript/Node 24.24.0 is not registered');
 assert.ok(hasRuntime('c++', '10.2.0'), 'C++/GCC 10.2.0 is not registered');
 assert.ok(runtimes.some(runtime => runtime.language === 'java' && /^17\./.test(runtime.version)), 'OpenJDK 17 alternative is not registered');
-pass('Piston runtime registration', 'Python 3.12.0, JavaScript 20.11.1, C++ 10.2.0, OpenJDK 17');
+pass('Piston runtime registration', 'Python 3.12.0, JavaScript 24.24.0, C++ 10.2.0, OpenJDK 17');
 
 const languageTests = [
   ['python', 'python.py', 'ARM64_PYTHON_OK\n'],
