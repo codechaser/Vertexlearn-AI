@@ -90,6 +90,7 @@ RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends bash coreutils util-linux procps locales \
       libcap2 libssl3 zlib1g libffi8 libsqlite3-0 libbz2-1.0 liblzma5 libreadline8 \
+      libc6-dev \
       libncursesw6 libgdbm6 libuuid1 libstdc++6 binutils openjdk-17-jdk-headless; \
     rm -rf /var/lib/apt/lists/*; \
     sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen; locale-gen >/dev/null; \
