@@ -53,12 +53,12 @@ ARG NODE_VERSION
 RUN set -eux; \
     test "$(dpkg --print-architecture)" = arm64; \
     curl -fsSLo /tmp/SHASUMS256.txt "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt"; \
-    curl -fsSLo /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-arm64.tar.xz"; \
-    grep " node-v${NODE_VERSION}-linux-arm64.tar.xz$" /tmp/SHASUMS256.txt | sha256sum -c -; \
+    curl -fsSLo "/tmp/node-v${NODE_VERSION}-linux-arm64.tar.xz" "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-arm64.tar.xz"; \
+    grep " node-v${NODE_VERSION}-linux-arm64.tar.xz$" /tmp/SHASUMS256.txt | (cd /tmp && sha256sum -c -); \
     mkdir -p "/piston/packages/node/${NODE_VERSION}"; \
-    tar -xJf /tmp/node.tar.xz --strip-components=1 -C "/piston/packages/node/${NODE_VERSION}"; \
+    tar -xJf "/tmp/node-v${NODE_VERSION}-linux-arm64.tar.xz" --strip-components=1 -C "/piston/packages/node/${NODE_VERSION}"; \
     "/piston/packages/node/${NODE_VERSION}/bin/node" --version | grep -Fx "v${NODE_VERSION}"; \
-    rm -f /tmp/SHASUMS256.txt /tmp/node.tar.xz
+    rm -f /tmp/SHASUMS256.txt "/tmp/node-v${NODE_VERSION}-linux-arm64.tar.xz"
 
 FROM buildpack-deps:bookworm AS gcc-build
 ARG GCC_VERSION
