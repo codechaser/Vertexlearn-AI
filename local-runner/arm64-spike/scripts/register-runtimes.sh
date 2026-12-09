@@ -26,7 +26,7 @@ register() {
 python_dir="/piston/packages/python/${python_version}"
 node_dir="/piston/packages/node/${node_version}"
 gcc_dir="/piston/packages/gcc/${gcc_version}"
-java_version="$("${java_home}/bin/java" -version 2>&1 | sed -n '1s/.*version "\([^"]*\)".*/\1/p')"
+java_version="$("${java_home}/bin/java" -version 2>&1 | grep -Eo '17\.[0-9]+\.[0-9]+' | tail -n 1)"
 [[ "$java_version" =~ ^17\.[0-9]+\.[0-9]+$ ]] || { echo 'Could not determine an OpenJDK 17 semver version' >&2; exit 1; }
 java_dir="/piston/packages/java/${java_version}"
 
